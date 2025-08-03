@@ -322,3 +322,51 @@ def delete_file(file_hash):
     except Exception as e:
         logger.error(f"Error in delete_file: {str(e)}")
         return jsonify({'error': 'Internal server error'}), 500
+    
+from flask import send_from_directory, abort
+import os
+
+@api_bp.route('/files/<file_hash>/<filename>', methods=['GET'])
+def serve_file(file_hash, filename):
+    """Serve uploaded files"""
+    try:
+        if not Config.SERVE_UPLOADED_FILES:
+            return jsonify({'error': 'File serving is disabled'}), 403
+        
+        # Construct file path
+        hash_dir = os.path.join(Config.UPLOAD_FOLDER, file_hash[:8])
+        file_path = os.path.join(hash_dir, filename)
+        
+        # Check if file exists
+        if not os.path.exists(file_path):
+            logger.warning(f"File not found: {file_path}")
+            return jsonify({'error': 'File not found'}), 404
+        
+        # Serve file
+        return send_from_directory(hash_dir, filename, as_attachment=False)
+        
+    except Exception as e:
+        logger.error(f"Error serving file: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500
+
+@api_bp.route('/download/<file_hash>/<filename>', methods=['GET'])
+def download_file(file_hash, filename):
+    """Download uploaded files"""
+    try:
+        if not Config.SERVE_UPLOADED_FILES:
+            return jsonify({'error': 'File serving is disabled'}), 403
+        
+        # Construct file path
+        hash_dir = os.path.join(Config.UPLOAD_FOLDER, file_hash[:8])
+        file_path = os.path.join(hash_dir, filename)
+        
+        # Check if file exists
+        if not os.path.exists(file_path):
+            return jsonify({'error': 'File not found'}), 404
+        
+        # Force download
+        return send_from_directory(hash_dir, filename, as_attachment=True)
+        
+    except Exception as e:
+        logger.error(f"Error downloading file: {str(e)}")
+        return jsonify({'error': 'Internal server error'}), 500

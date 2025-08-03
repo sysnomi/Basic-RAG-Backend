@@ -12,6 +12,21 @@ from config import Config
 
 logger = setup_logger(__name__)
 
+import os
+import shutil
+from typing import List, Dict, Any, Optional
+from pathlib import Path
+from werkzeug.utils import secure_filename
+from werkzeug.datastructures import FileStorage
+import urllib.parse
+
+from services.file_processor import FileProcessor    
+from services.vector_store import VectorStore
+from utils.logger import setup_logger
+from config import Config
+
+logger = setup_logger(__name__)
+
 class FileManager:
     def __init__(self, vector_store: VectorStore):
         """Initialize file manager"""
@@ -35,9 +50,40 @@ class FileManager:
         extension = Path(filename).suffix.lower().lstrip('.')
         return extension in Config.ALLOWED_EXTENSIONS
     
+    def _generate_file_url(self, filename: str, file_hash: str) -> str:
+        """Generate URL for accessing uploaded file"""
+        if not Config.ENABLE_SOURCE_URLS:
+            return None
+            
+        # URL encode filename to handle special characters
+        safe_filename = urllib.parse.quote(filename)
+        
+        # Option 1: Use file hash for unique URLs
+        file_url = f"{Config.BASE_FILE_URL}{file_hash}/{safe_filename}"
+        
+        # Option 2: Direct filename (simpler but less secure)
+        # file_url = f"{Config.BASE_FILE_URL}{safe_filename}"
+        
+        return file_url
+    
+    def _save_file_permanently(self, temp_file_path: str, filename: str, file_hash: str) -> str:
+        """Save file permanently and return path"""
+        if not Config.SERVE_UPLOADED_FILES:
+            return None
+            
+        # Create hash-based subdirectory
+        hash_dir = os.path.join(self.upload_folder, file_hash[:8])
+        Path(hash_dir).mkdir(parents=True, exist_ok=True)
+        
+        # Save file with original name
+        permanent_path = os.path.join(hash_dir, filename)
+        shutil.copy2(temp_file_path, permanent_path)
+        
+        return permanent_path
+    
     def upload_and_process_file(self, file: FileStorage, 
                                custom_metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Upload file, process it, and add to vector store"""
+        """Upload file, process it, and add to vector store with source URLs"""
         try:
             # Validate file
             if not file or not file.filename:
@@ -52,7 +98,7 @@ class FileManager:
                 raise ValueError("Invalid filename")
             
             # Save file temporarily
-            temp_file_path = os.path.join(self.upload_folder, filename)
+            temp_file_path = os.path.join(self.upload_folder, f"temp_{filename}")
             file.save(temp_file_path)
             
             try:
@@ -69,8 +115,25 @@ class FileManager:
                             'existing_file': existing_file
                         }
                 
+                # Save file permanently
+                permanent_path = self._save_file_permanently(temp_file_path, filename, file_info['file_hash'])
+                
+                # Generate file URL
+                file_url = self._generate_file_url(filename, file_info['file_hash'])
+                
+                # Add URL to file info
+                if file_url:
+                    file_info['source_url'] = file_url
+                    file_info['permanent_path'] = permanent_path
+                
                 # Process file into chunks
                 chunks = self.file_processor.process_file(temp_file_path, filename, custom_metadata)
+                
+                # Add source URL to each chunk's metadata
+                for chunk_data in chunks:
+                    if file_url:
+                        chunk_data['metadata']['source_url'] = file_url
+                        chunk_data['metadata']['source_filename'] = filename
                 
                 # Add chunks to vector store
                 doc_ids = []
@@ -101,7 +164,8 @@ class FileManager:
                     'message': f'File {filename} processed successfully',
                     'file_info': file_record,
                     'chunks_created': len(chunks),
-                    'documents_added': len(doc_ids)
+                    'documents_added': len(doc_ids),
+                    'source_url': file_url
                 }
                 
             finally:
@@ -112,7 +176,9 @@ class FileManager:
         except Exception as e:
             logger.error(f"Error uploading and processing file: {str(e)}")
             raise
-    
+
+    # ... rest of the existing methods remain the same ...
+
     def upload_multiple_files(self, files: List[FileStorage], 
                              custom_metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Upload and process multiple files"""

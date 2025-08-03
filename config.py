@@ -47,3 +47,8 @@ class Config:
     
     # Flask Upload Limits
     MAX_CONTENT_LENGTH = MAX_FILE_SIZE  # Add this line
+
+    # File URL Configuration
+    BASE_FILE_URL = os.getenv('BASE_FILE_URL', 'http://localhost:5000/files/')
+    ENABLE_SOURCE_URLS = os.getenv('ENABLE_SOURCE_URLS', 'True').lower() == 'true'
+    SERVE_UPLOADED_FILES = os.getenv('SERVE_UPLOADED_FILES', 'True').lower() == 'true'
