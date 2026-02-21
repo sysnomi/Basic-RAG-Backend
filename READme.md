@@ -32,3 +32,7 @@ A Retrieval-Augmented Generation (RAG) chatbot built with Flask, ChromaDB, and O
 OPENAI_API_KEY=your-openai-api-key-here
 CHROMA_DB_PATH=./data/chroma_db
 COLLECTION_NAME=documents
+
+
+require_only.txt
+Python 3.13.3

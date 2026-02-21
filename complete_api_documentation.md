@@ -848,5 +848,5 @@ Import into Postman - Follow the collection structure
 Run the Python script - Automated testing
 Check error scenarios - Complete error handling
 
-
+git rm -r --cached myFolder
 

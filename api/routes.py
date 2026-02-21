@@ -16,6 +16,9 @@ from services.file_manager import FileManager
 from config import Config
 import os
 
+
+
+
 logger = setup_logger(__name__)
 
 # Create blueprint
@@ -117,6 +120,8 @@ def chat():
     except Exception as e:
         logger.error(f"Error in chat: {str(e)}")
         return jsonify({'error': 'Internal server error'}), 500
+
+
 
 @api_bp.route('/retrieve', methods=['POST'])
 def retrieve():
